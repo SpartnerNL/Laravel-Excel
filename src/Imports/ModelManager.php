@@ -80,32 +80,44 @@ class ModelManager
     {
         $this->rows()
             ->flatMap(fn (array $attributes, ?int $index): Collection => $this->toModels($import, $attributes, $index))
-            ->mapToGroups(fn (Model $model): array => [$model::class => $this->prepare($model)->getAttributes()])
-            ->each(function (Collection $models, string $model) use ($import): void {
+            ->map(fn (Model $model): Model => $this->prepare($model))
+            // A query writes the same columns for every row, so models with other attributes need their own query.
+            ->groupBy(fn (Model $model): string => $model::class . ':' . $this->attributeNames($model))
+            ->each(function (Collection $models) use ($import): void {
+                /** @var Model $model */
+                $model = $models->first();
+                $rows  = $models->map(fn (Model $model): array => $model->getAttributes())->all();
+
                 try {
-                    /* @var Model $model */
                     if ($import instanceof WithUpserts) {
                         $model::query()->upsert(
-                            $models->toArray(),
+                            $rows,
                             $import->uniqueBy(),
                             $import instanceof WithUpsertColumns ? $import->upsertColumns() : null
                         );
 
                         return;
                     }
-                    /* @var Model $model */
 
                     if ($import instanceof WithSkipDuplicates) {
-                        $model::query()->insertOrIgnore($models->toArray());
+                        $model::query()->insertOrIgnore($rows);
 
                         return;
                     }
 
-                    $model::query()->insert($models->toArray());
+                    $model::query()->insert($rows);
                 } catch (Throwable $e) {
                     $this->handleException($import, $e);
                 }
             });
+    }
+
+    private function attributeNames(Model $model): string
+    {
+        $names = array_keys($model->getAttributes());
+        sort($names);
+
+        return implode(',', $names);
     }
 
     private function singleFlush(ToModel $import): void

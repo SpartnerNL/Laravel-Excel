@@ -135,6 +135,52 @@ final class WithBatchInsertsTest extends TestCase
         DB::connection()->disableQueryLog();
     }
 
+    public function test_can_import_models_with_different_attributes_in_one_batch(): void
+    {
+        $import = new class implements ToModel, WithBatchInserts
+        {
+            use Importable;
+
+            public function model(array $row): User
+            {
+                // The models have the same number of attributes, but not the same ones.
+                return new User([
+                    'name'     => $row[0],
+                    'email'    => $row[1],
+                    'password' => 'secret',
+                    ...$row[0] === 'Patrick Brouwers'
+                        ? ['remember_token' => 'token']
+                        : ['email_verified_at' => '2026-01-01 00:00:00'],
+                ]);
+            }
+
+            public function batchSize(): int
+            {
+                return 2;
+            }
+        };
+
+        $import->import('import-users.xlsx');
+
+        $this->assertSame(2, User::count());
+
+        $this->assertDatabaseHas('users', [
+            'name'              => 'Patrick Brouwers',
+            'email'             => 'patrick@maatwebsite.nl',
+            'password'          => 'secret',
+            'remember_token'    => 'token',
+            'email_verified_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'name'              => 'Taylor Otwell',
+            'email'             => 'taylor@laravel.com',
+            'password'          => 'secret',
+            'remember_token'    => null,
+            'email_verified_at' => '2026-01-01 00:00:00',
+        ]);
+    }
+
     public function test_skipped_empty_rows_do_not_count_towards_the_batch_size(): void
     {
         DB::connection()->enableQueryLog();
