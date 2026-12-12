@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Iterator;
 use Maatwebsite\Excel\Excel;
 use Maatwebsite\Excel\Files\Filesystem;
 use Maatwebsite\Excel\Files\RemoteTemporaryFile;
@@ -21,12 +22,14 @@ use Maatwebsite\Excel\Jobs\StoreQueuedExport;
 use Maatwebsite\Excel\Tests\Data\Stubs\AfterQueueExportJob;
 use Maatwebsite\Excel\Tests\Data\Stubs\EloquentCollectionWithMappingExport;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExport;
+use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithBlankFirstCell;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithCsvSettings;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithFailedEvents;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithFailedHook;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithLocalePreferences;
 use Maatwebsite\Excel\Tests\Data\Stubs\ShouldBatchExport;
 use Maatwebsite\Excel\Tests\Data\Stubs\ShouldQueueExport;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
@@ -260,6 +263,38 @@ final class QueuedExportTest extends TestCase
         $this->assertTrue(app('queue-has-correct-locale'));
 
         $this->assertSame($currentLocale, app()->getLocale());
+    }
+
+    /**
+     * @param  list<string>  $headings
+     */
+    #[DataProvider('blankFirstCells')]
+    public function test_keeps_all_rows_when_the_first_cell_is_blank(string $writerType, array $headings): void
+    {
+        $fileName = 'queued-export-with-blank-first-cell.' . strtolower($writerType);
+
+        $export = new QueuedExportWithBlankFirstCell($headings);
+
+        $export->queue($fileName);
+
+        $expected = $export->collection()->all();
+
+        if ($headings !== []) {
+            array_unshift($expected, [null, 'January']);
+        }
+
+        $this->assertSame($expected, $this->readAsArray(__DIR__ . '/Data/Disks/Local/' . $fileName, $writerType));
+    }
+
+    /**
+     * @return Iterator<string, array{string, list<string>}>
+     */
+    public static function blankFirstCells(): Iterator
+    {
+        yield 'first row in xlsx' => [Excel::XLSX, []];
+        yield 'first row in csv' => [Excel::CSV, []];
+        yield 'first heading in xlsx' => [Excel::XLSX, ['', 'January']];
+        yield 'first heading in csv' => [Excel::CSV, ['', 'January']];
     }
 
     public function test_can_queue_export_not_flushing_the_cache(): void

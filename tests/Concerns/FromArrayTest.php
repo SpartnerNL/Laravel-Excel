@@ -33,4 +33,24 @@ final class FromArrayTest extends TestCase
 
         $this->assertSame($export->array(), $contents);
     }
+
+    public function test_keeps_all_rows_when_the_first_cell_is_blank(): void
+    {
+        $export = new class implements FromArray
+        {
+            use Exportable;
+
+            public function array(): array
+            {
+                // Rows are written in chunks of 1000.
+                return [[null, 'row 1'], ...array_map(fn (int $row): array => ["{$row}", "row {$row}"], range(2, 2001))];
+            }
+        };
+
+        $export->store('from-array-with-blank-first-cell.xlsx');
+
+        $contents = $this->readAsArray(__DIR__ . '/../Data/Disks/Local/from-array-with-blank-first-cell.xlsx', 'Xlsx');
+
+        $this->assertSame($export->array(), $contents);
+    }
 }

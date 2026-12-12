@@ -76,7 +76,7 @@ class AppendQueryToSheet implements ShouldQueue
 
                 $query = $this->sheetExport->query()->forPage($this->page, $this->chunkSize);
 
-                $sheet->appendRows($query->get(), $this->sheetExport);
+                $sheet->appendRows($query->get(), $this->sheetExport, $this->page > 1);
 
                 $this->raise(new AfterChunk($sheet, $this->sheetExport, ($this->page - 1) * $this->chunkSize));
 

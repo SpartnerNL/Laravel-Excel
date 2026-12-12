@@ -33,13 +33,15 @@ class FromCollectionHandler implements QueuedSheetSourceHandler, SheetSourceHand
         return $sheetExport
             ->collection()
             ->chunk($chunkSize)
-            ->map(fn ($rows): AppendDataToSheet => new AppendDataToSheet(
+            ->values()
+            ->map(fn ($rows, int $index): AppendDataToSheet => new AppendDataToSheet(
                 $sheetExport,
                 $temporaryFile,
                 $writerType,
                 $sheetIndex,
                 iterator_to_array($rows),
                 $export,
+                $index > 0,
             ));
     }
 }

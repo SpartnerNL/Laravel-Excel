@@ -5,6 +5,7 @@ namespace Maatwebsite\Excel;
 use Closure;
 use Generator;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use Maatwebsite\Excel\Columns\Column;
@@ -100,6 +101,13 @@ class Sheet
      * @var array<int, int>
      */
     private array $rowNumbers = [];
+
+    /**
+     * Start cells that already have rows. The start cell itself can be blank.
+     *
+     * @var array<string, true>
+     */
+    private array $startCellsWithRows = [];
 
     final public function __construct(
         private Worksheet $worksheet,
@@ -604,15 +612,18 @@ class Sheet
      */
     public function append(array $rows, ?string $startCell = null, bool $strictNullComparison = false): void
     {
-        if (!$startCell) {
-            $startCell = 'A1';
-        }
+        $startCell = $startCell ?: 'A1';
+        $firstCell = $startCell;
 
         if ($this->hasRows($startCell)) {
-            $startCell = CellHelper::getColumnFromCoordinate($startCell) . ($this->worksheet->getHighestRow() + 1);
+            $firstCell = CellHelper::getColumnFromCoordinate($startCell) . ($this->worksheet->getHighestRow() + 1);
         }
 
-        $this->worksheet->fromArray($rows, null, $startCell, $strictNullComparison);
+        $this->worksheet->fromArray($rows, null, $firstCell, $strictNullComparison);
+
+        if (!isset($this->startCellsWithRows[$startCell]) && $this->hasValues($rows, $strictNullComparison)) {
+            $this->startCellsWithRows[$startCell] = true;
+        }
     }
 
     public function autoSize(): void
@@ -690,10 +701,18 @@ class Sheet
     /**
      * @param  iterable<array-key, mixed>  $rows
      */
-    public function appendRows(iterable $rows, Export $sheetExport): void
+    public function appendRows(iterable $rows, Export $sheetExport, bool $afterOtherRows = false): void
     {
-        // The append jobs build their own Sheet without going through open(), so
-        // hasConcern() would otherwise report false for the whole queued path.
+        $startCell = $sheetExport instanceof WithCustomStartCell ? $sheetExport->startCell() : 'A1';
+
+        // The append jobs build their own Sheet without going through open(), so they
+        // have to find out whether an earlier job has already written rows or headings.
+        if ($afterOtherRows || (!$this->exportable instanceof Export && $this->hasHeadings($sheetExport, $startCell))) {
+            $this->startCellsWithRows[$startCell] = true;
+        }
+
+        // For the same reason, hasConcern() would otherwise report false for the
+        // whole queued path.
         $this->exportable ??= $sheetExport;
 
         $previousValueBinder = $sheetExport instanceof WithCustomValueBinder
@@ -725,10 +744,10 @@ class Sheet
                 return ArrayHelper::ensureMultipleRows(
                     static::mapArraybleRow($row)
                 );
-            })->chunk(1000)->each(function ($rows) use ($sheetExport): void {
+            })->chunk(1000)->each(function ($rows) use ($sheetExport, $startCell): void {
                 $this->append(
                     $rows->toArray(),
-                    $sheetExport instanceof WithCustomStartCell ? $sheetExport->startCell() : null,
+                    $startCell,
                     $this->hasStrictNullComparison($sheetExport)
                 );
             });
@@ -890,7 +909,36 @@ class Sheet
 
     private function hasRows(string $startCell): bool
     {
-        return $this->worksheet->cellExists($startCell);
+        return isset($this->startCellsWithRows[$startCell]) || $this->worksheet->cellExists($startCell);
+    }
+
+    private function hasHeadings(Export $sheetExport, string $startCell): bool
+    {
+        if (!$sheetExport instanceof WithHeadings) {
+            return false;
+        }
+
+        $startRow = Coordinate::coordinateFromString($startCell)[1];
+
+        return $this->worksheet->getHighestDataRow() > (int) $startRow || !$this->worksheet->isEmptyRow((int) $startRow);
+    }
+
+    /**
+     * Whether Worksheet::fromArray() writes at least one cell for these rows.
+     *
+     * @param  array<array-key, mixed>  $rows
+     */
+    private function hasValues(array $rows, bool $strictNullComparison): bool
+    {
+        foreach ($rows as $row) {
+            foreach (Arr::wrap($row) as $value) {
+                if ($strictNullComparison ? $value !== null : $value != null) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function hasStrictNullComparison(Export $sheetExport): bool
