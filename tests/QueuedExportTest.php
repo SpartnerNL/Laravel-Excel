@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Iterator;
 use Maatwebsite\Excel\Excel;
 use Maatwebsite\Excel\Files\Filesystem;
 use Maatwebsite\Excel\Files\RemoteTemporaryFile;
@@ -25,8 +26,11 @@ use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithCsvSettings;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithFailedEvents;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithFailedHook;
 use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithLocalePreferences;
+use Maatwebsite\Excel\Tests\Data\Stubs\QueuedExportWithSheets;
+use Maatwebsite\Excel\Tests\Data\Stubs\SheetWith100Rows;
 use Maatwebsite\Excel\Tests\Data\Stubs\ShouldBatchExport;
 use Maatwebsite\Excel\Tests\Data\Stubs\ShouldQueueExport;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
@@ -52,6 +56,28 @@ final class QueuedExportTest extends TestCase
         $this->assertInstanceOf(PendingBatch::class, $batch);
         $this->assertSame('batch-export-name', $batch->name);
         $this->assertCount(1, $batch->jobs);
+    }
+
+    /**
+     * @param  array<array-key, SheetWith100Rows>  $sheets
+     */
+    #[DataProvider('sheetsWithOtherKeys')]
+    public function test_can_queue_an_export_with_any_sheet_keys(array $sheets): void
+    {
+        (new QueuedExportWithSheets($sheets))->queue('queued-export-with-sheet-keys.xlsx');
+
+        $spreadsheet = $this->read(__DIR__ . '/Data/Disks/Local/queued-export-with-sheet-keys.xlsx', Excel::XLSX);
+
+        $this->assertSame(['A', 'B'], $spreadsheet->getSheetNames());
+        $this->assertSame('A-0-0', $spreadsheet->getSheetByName('A')->getCell('A1')->getValue());
+        $this->assertSame('B-0-0', $spreadsheet->getSheetByName('B')->getCell('A1')->getValue());
+        $this->assertSame(100, $spreadsheet->getSheetByName('B')->getHighestRow());
+    }
+
+    public static function sheetsWithOtherKeys(): Iterator
+    {
+        yield 'string keys' => [['Users' => new SheetWith100Rows('A'), 'Groups' => new SheetWith100Rows('B')]];
+        yield 'filtered list' => [[1 => new SheetWith100Rows('A'), 3 => new SheetWith100Rows('B')]];
     }
 
     public function test_can_queue_an_export_and_store_on_different_disk(): void
