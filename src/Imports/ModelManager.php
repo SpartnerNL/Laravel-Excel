@@ -80,7 +80,9 @@ class ModelManager
     {
         $this->rows()
             ->flatMap(fn (array $attributes, ?int $index): Collection => $this->toModels($import, $attributes, $index))
-            ->map(fn (Model $model): Model => $this->prepare($model))
+            // Eloquent sets the timestamps of an upsert itself. If they were set here, created_at
+            // would be one of the columns to update and existing models would lose their own.
+            ->map(fn (Model $model): Model => $import instanceof WithUpserts ? $model : $this->prepare($model))
             // A query writes the same columns for every row, so models with other attributes need their own query.
             ->groupBy(fn (Model $model): string => $model::class . ':' . $this->attributeNames($model))
             ->each(function (Collection $models) use ($import): void {

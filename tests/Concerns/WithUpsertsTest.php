@@ -79,6 +79,57 @@ final class WithUpsertsTest extends TestCase
         $this->assertSame(2, User::count());
     }
 
+    public function test_keeps_created_at_of_existing_models_when_upserting_in_batches(): void
+    {
+        User::create([
+            'name'       => 'Funny Banana',
+            'email'      => 'patrick@maatwebsite.nl',
+            'password'   => 'password',
+            'created_at' => '2020-01-01 00:00:00',
+            'updated_at' => '2020-01-01 00:00:00',
+        ]);
+
+        $this->travelTo('2026-01-01 00:00:00');
+
+        $import = new class implements ToModel, WithBatchInserts, WithUpserts
+        {
+            use Importable;
+
+            public function model(array $row): User
+            {
+                return new User([
+                    'name'     => $row[0],
+                    'email'    => $row[1],
+                    'password' => 'secret',
+                ]);
+            }
+
+            public function uniqueBy(): string
+            {
+                return 'email';
+            }
+
+            public function batchSize(): int
+            {
+                return 2;
+            }
+        };
+
+        $import->import('import-users.xlsx');
+
+        $this->assertDatabaseHas('users', [
+            'name'       => 'Patrick Brouwers',
+            'created_at' => '2020-01-01 00:00:00',
+            'updated_at' => '2026-01-01 00:00:00',
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'name'       => 'Taylor Otwell',
+            'created_at' => '2026-01-01 00:00:00',
+            'updated_at' => '2026-01-01 00:00:00',
+        ]);
+    }
+
     public function test_can_upsert_models_in_rows(): void
     {
         User::create([
