@@ -28,7 +28,7 @@
   },
   "require-dev": {
     "ext-sqlite3": "*",
-    "brianium/paratest": "^7.30",
+    "brianium/paratest": "^7.20",
     "driftingly/rector-laravel": "^2.5",
     "larastan/larastan": "^3.16",
     "laravel/pint": "^1.33",
