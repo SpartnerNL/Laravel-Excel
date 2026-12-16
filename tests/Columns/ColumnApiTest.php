@@ -283,7 +283,7 @@ final class ColumnApiTest extends TestCase
         $import = new class implements Import, WithMultipleSheets
         {
             /**
-             * @return \AnonymousClass42d46886f73874414c32315e647542c6[]
+             * @return array<int, static>
              */
             public function sheets(): array
             {
