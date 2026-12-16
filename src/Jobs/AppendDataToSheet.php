@@ -68,7 +68,8 @@ class AppendDataToSheet implements ShouldQueue
 
                 $sheet = $writer->getSheetByIndex($this->sheetIndex);
 
-                $sheet->appendRows($this->data, $this->sheetExport, $this->afterOtherRows);
+                // @phpstan-ignore nullCoalesce.property (jobs queued by an older version are unserialized without it)
+                $sheet->appendRows($this->data, $this->sheetExport, $this->afterOtherRows ?? false);
 
                 $writer->write($this->export ?? $this->sheetExport, $this->temporaryFile, $this->writerType);
             } finally {
