@@ -25,7 +25,7 @@ jobs:
       matrix:
         command:
           - { name: 'Pint',   command: 'vendor/bin/pint --test --parallel --ansi' }
-          - { name: 'Rector', command: 'vendor/bin/rector process --dry-run --no-progress-bar --output-format=github --ansi' }
+          - { name: 'Rector', command: 'vendor/bin/rector process --dry-run --no-progress-bar --ansi' }
 
     steps:
       - name: 'Checkout'
