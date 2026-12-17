@@ -52,7 +52,7 @@ class QueueExport implements ShouldQueue
             try {
                 $sheetExports = [$this->export];
                 if ($this->export instanceof WithMultipleSheets) {
-                    $sheetExports = $this->export->sheets();
+                    $sheetExports = array_values($this->export->sheets());
                 }
 
                 if (count($sheetExports) === 0) {

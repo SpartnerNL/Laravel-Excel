@@ -68,7 +68,7 @@ class QueuedWriter
     {
         $sheetExports = [$export];
         if ($export instanceof WithMultipleSheets) {
-            $sheetExports = $export->sheets();
+            $sheetExports = array_values($export->sheets());
         }
 
         $jobs = new Collection;
