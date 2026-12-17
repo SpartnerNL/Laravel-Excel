@@ -27,6 +27,8 @@ class AppendDataToSheet implements ShouldQueue
         /** @var array<array-key, mixed> */
         public array $data,
         public ?Export $export = null,
+        /** Whether an earlier job has already appended rows to this sheet. */
+        public bool $afterOtherRows = false,
     ) {
     }
 
@@ -66,7 +68,8 @@ class AppendDataToSheet implements ShouldQueue
 
                 $sheet = $writer->getSheetByIndex($this->sheetIndex);
 
-                $sheet->appendRows($this->data, $this->sheetExport);
+                // @phpstan-ignore nullCoalesce.property (jobs queued by an older version are unserialized without it)
+                $sheet->appendRows($this->data, $this->sheetExport, $this->afterOtherRows ?? false);
 
                 $writer->write($this->export ?? $this->sheetExport, $this->temporaryFile, $this->writerType);
             } finally {

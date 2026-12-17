@@ -8,6 +8,7 @@ use Maatwebsite\Excel\SettingsProvider;
 use Maatwebsite\Excel\Tests\Data\Stubs\AfterQueueExportJob;
 use Maatwebsite\Excel\Tests\Data\Stubs\Database\User;
 use Maatwebsite\Excel\Tests\Data\Stubs\FromUsersQueryExport;
+use Maatwebsite\Excel\Tests\Data\Stubs\FromUsersQueryExportWithBlankFirstCell;
 use Maatwebsite\Excel\Tests\Data\Stubs\FromUsersQueryExportWithMapping;
 use Maatwebsite\Excel\Tests\Data\Stubs\FromUsersScoutExport;
 
@@ -77,6 +78,17 @@ final class QueuedQueryExportTest extends TestCase
         // Only 1 column when using map()
         $this->assertCount(1, $actual[0]);
         $this->assertSame(User::value('name'), $actual[0][0]);
+    }
+
+    public function test_keeps_all_rows_when_the_first_cell_is_blank(): void
+    {
+        $export = new FromUsersQueryExportWithBlankFirstCell;
+
+        $export->queue('queued-query-export-with-blank-first-cell.xlsx');
+
+        $actual = $this->readAsArray(__DIR__ . '/Data/Disks/Local/queued-query-export-with-blank-first-cell.xlsx', 'Xlsx');
+
+        $this->assertSame(User::query()->orderBy('id')->pluck('email')->all(), array_column($actual, 1));
     }
 
     public function test_can_queue_scout_export(): void

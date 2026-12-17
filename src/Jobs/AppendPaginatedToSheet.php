@@ -68,7 +68,7 @@ class AppendPaginatedToSheet implements ShouldQueue
 
                 $sheet = $writer->getSheetByIndex($this->sheetIndex);
 
-                $sheet->appendRows($this->chunk(), $this->sheetExport);
+                $sheet->appendRows($this->chunk(), $this->sheetExport, $this->page > 1);
 
                 $writer->write($this->export ?? $this->sheetExport, $this->temporaryFile, $this->writerType);
             } finally {

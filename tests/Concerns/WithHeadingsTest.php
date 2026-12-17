@@ -51,6 +51,65 @@ final class WithHeadingsTest extends TestCase
         $this->assertSame($expected, $actual);
     }
 
+    public function test_keeps_the_heading_row_when_the_first_heading_is_blank(): void
+    {
+        $export = new class implements FromCollection, WithHeadings
+        {
+            use Exportable;
+
+            /**
+             * @return Collection<int, mixed>
+             */
+            public function collection(): Collection
+            {
+                return new Collection([
+                    ['Sales', 'B1'],
+                    ['Costs', 'B2'],
+                ]);
+            }
+
+            public function headings(): array
+            {
+                return ['', 'January'];
+            }
+        };
+
+        $export->store('with-blank-heading-store.xlsx');
+
+        $this->assertSame([
+            [null, 'January'],
+            ['Sales', 'B1'],
+            ['Costs', 'B2'],
+        ], $this->readAsArray(__DIR__ . '/../Data/Disks/Local/with-blank-heading-store.xlsx', 'Xlsx'));
+    }
+
+    public function test_starts_on_the_first_row_when_there_are_no_headings(): void
+    {
+        $export = new class implements FromCollection, WithHeadings
+        {
+            use Exportable;
+
+            /**
+             * @return Collection<int, mixed>
+             */
+            public function collection(): Collection
+            {
+                return new Collection([
+                    ['A1', 'B1'],
+                ]);
+            }
+
+            public function headings(): array
+            {
+                return [];
+            }
+        };
+
+        $export->store('without-headings-store.xlsx');
+
+        $this->assertSame([['A1', 'B1']], $this->readAsArray(__DIR__ . '/../Data/Disks/Local/without-headings-store.xlsx', 'Xlsx'));
+    }
+
     public function test_can_export_from_collection_with_multiple_heading_rows(): void
     {
         $export = new class implements FromCollection, WithHeadings
