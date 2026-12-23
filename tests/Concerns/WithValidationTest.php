@@ -445,6 +445,53 @@ final class WithValidationTest extends TestCase
         }
     }
 
+    public function test_can_validate_rows_with_rules_referring_to_other_columns(): void
+    {
+        $import = new class implements ToModel, WithHeadingRow, WithValidation
+        {
+            use Importable;
+
+            public function model(array $row): User
+            {
+                return new User([
+                    'name'     => $row['name'],
+                    'email'    => $row['email'],
+                    'password' => 'secret',
+                ]);
+            }
+
+            /**
+             * @param  array<string, mixed>  $row
+             * @return array<string, mixed>
+             */
+            public function prepareForValidation(array $row): array
+            {
+                return $row + ['confirm' => $row['email']];
+            }
+
+            /**
+             * @return array<string, string>
+             */
+            public function rules(): array
+            {
+                return [
+                    'confirm' => 'same:email',
+                    'email'   => 'prohibited_if:name,Taylor Otwell',
+                ];
+            }
+        };
+
+        try {
+            $import->import('import-users-with-headings.xlsx');
+            self::fail();
+        } catch (ValidationException $e) {
+            $this->assertCount(1, $e->failures());
+            $this->validateFailure($e, 3, 'email', [
+                'The email field is prohibited when 3.name is Taylor Otwell.',
+            ]);
+        }
+    }
+
     public function test_can_validate_rows_with_grouped_headings(): void
     {
         $import = new class implements ToModel, WithGroupedHeadingRow, WithValidation
