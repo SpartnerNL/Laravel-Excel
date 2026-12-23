@@ -7,7 +7,9 @@ namespace Maatwebsite\Excel\Tests\Concerns;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Columns\Boolean;
+use Maatwebsite\Excel\Columns\Column;
 use Maatwebsite\Excel\Columns\Date;
+use Maatwebsite\Excel\Columns\DateTime;
 use Maatwebsite\Excel\Columns\Decimal;
 use Maatwebsite\Excel\Columns\EmptyCell;
 use Maatwebsite\Excel\Columns\Formula;
@@ -197,5 +199,37 @@ final class WithColumnsImportTest extends TestCase
         };
 
         $import->import('import-users-with-columns-heading.xlsx');
+    }
+
+    public function test_can_import_dates_from_csv(): void
+    {
+        $import = new class implements ToArray, WithColumns, WithHeadingRow
+        {
+            use Importable;
+
+            public function array(array $array): void
+            {
+                Assert::assertEquals([
+                    ['name' => 'ISO', 'birthday' => Carbon::make('2024-01-05'), 'signed_up' => Carbon::make('2024-01-05 14:30')],
+                    ['name' => 'Day first', 'birthday' => Carbon::make('2024-01-05'), 'signed_up' => Carbon::make('2024-01-05 14:30')],
+                    ['name' => 'Serial', 'birthday' => Carbon::make('2024-01-05'), 'signed_up' => Carbon::make('2024-01-05 12:00')],
+                    ['name' => 'Blank', 'birthday' => null, 'signed_up' => null],
+                ], $array);
+            }
+
+            /**
+             * @return list<Column>
+             */
+            public function columns(): array
+            {
+                return [
+                    Text::make('name'),
+                    Date::make('birthday'),
+                    DateTime::make('signed_up'),
+                ];
+            }
+        };
+
+        $import->import('import-dates.csv');
     }
 }
