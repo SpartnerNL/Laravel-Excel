@@ -7,6 +7,8 @@ namespace Maatwebsite\Excel\Columns;
 use Closure;
 use PhpOffice\PhpSpreadsheet\Calculation\Exception as CalculationException;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
 trait Readable
 {
@@ -38,11 +40,9 @@ trait Readable
         if ($this->formatted === true) {
             // Without a format of its own the column reads the cell as displayed,
             // which is what WithFormatData asks for.
-            if ($this->format !== null) {
-                $cell->getStyle()->getNumberFormat()->setFormatCode($this->format);
-            }
-
-            return $cell->getFormattedValue();
+            return $this->format === null
+                ? $cell->getFormattedValue()
+                : $this->formatValue($cell, $this->format);
         }
 
         return $cell->getCalculatedValue();
@@ -51,5 +51,26 @@ trait Readable
     protected function cast(mixed $value): mixed
     {
         return $value;
+    }
+
+    /**
+     * Mirrors Cell::getFormattedValue(), which can only use the format of the cell itself.
+     * Changing the cell style for every cell is slow and alters the sheet being read.
+     *
+     * @throws CalculationException
+     */
+    private function formatValue(Cell $cell, string $format): string
+    {
+        $calendar = Date::getExcelCalendar();
+        Date::setExcelCalendar($cell->getWorksheet()->getParent()?->getExcelCalendar());
+
+        try {
+            return NumberFormat::toFormattedString(
+                $cell->getCalculatedValueString(),
+                (string) (new NumberFormat)->setFormatCode($format)->getFormatCode(true)
+            );
+        } finally {
+            Date::setExcelCalendar($calendar);
+        }
     }
 }
