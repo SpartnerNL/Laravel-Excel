@@ -17,6 +17,7 @@ use Maatwebsite\Excel\ImageContent;
 use Maatwebsite\Excel\Tests\TestCase;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\AutoFilter\Column as FilterColumn;
 use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
@@ -239,6 +240,28 @@ final class ColumnApiTest extends TestCase
         $column = Column::make('Rate')->index(1)->formatted();
 
         $this->assertSame('50.00%', $column->read($sheet->getCell('A1')));
+    }
+
+    public function test_a_formatted_column_reads_with_its_own_format(): void
+    {
+        $sheet = $this->givenSheet();
+        $sheet->getCell('A1')->setValue(0.5);
+
+        $column = Column::make('Rate')->index(1)->format('0.00%')->formatted();
+
+        $this->assertSame('50.00%', $column->read($sheet->getCell('A1')));
+    }
+
+    public function test_a_formatted_column_reads_dates_in_the_calendar_of_the_workbook(): void
+    {
+        $sheet = $this->givenSheet();
+        $sheet->getParentOrThrow()->setExcelCalendar(ExcelDate::CALENDAR_MAC_1904);
+        $sheet->getCell('A1')->setValue(0);
+
+        $column = Column::make('Date')->index(1)->format('yyyy-mm-dd')->formatted();
+
+        $this->assertSame('1904-01-01', $column->read($sheet->getCell('A1')));
+        $this->assertSame(ExcelDate::CALENDAR_WINDOWS_1900, ExcelDate::getExcelCalendar());
     }
 
     public function test_type_forces_an_explicit_data_type_when_writing(): void

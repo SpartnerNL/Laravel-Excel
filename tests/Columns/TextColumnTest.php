@@ -7,6 +7,8 @@ namespace Maatwebsite\Excel\Tests\Columns;
 use Iterator;
 use Maatwebsite\Excel\Columns\Text;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
+use PhpOffice\PhpSpreadsheet\RichText\TextElement;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -55,5 +57,16 @@ final class TextColumnTest extends BaseColumnTestCase
         yield 'Float' => [10.111111111111, DataType::TYPE_NUMERIC, '10.111111111111'];
         yield 'Phone number' => ['05345700755', DataType::TYPE_STRING, '05345700755'];
         yield 'Empty' => [null, DataType::TYPE_NULL, ''];
+        yield 'Boolean' => [true, DataType::TYPE_BOOL, 'TRUE'];
+        yield 'Formula' => ['=1+2', DataType::TYPE_FORMULA, '3'];
+        yield 'Rich text' => [(new RichText)->addText(new TextElement('Patrick')), DataType::TYPE_INLINE, 'Patrick'];
+    }
+
+    public function test_reading_ignores_and_preserves_the_number_format_of_the_cell(): void
+    {
+        $this->givenCellValue(44197, DataType::TYPE_NUMERIC, NumberFormat::FORMAT_DATE_YYYYMMDD);
+
+        $this->assertSame('44197', $this->readCellValue(Text::make('Text Column')));
+        $this->assertNumberFormat(NumberFormat::FORMAT_DATE_YYYYMMDD);
     }
 }
