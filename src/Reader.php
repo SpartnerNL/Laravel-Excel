@@ -10,9 +10,11 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use Maatwebsite\Excel\Concerns\HasReferencesToOtherSheets;
 use Maatwebsite\Excel\Concerns\Import;
+use Maatwebsite\Excel\Concerns\OnEachRow;
 use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
 use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
+use Maatwebsite\Excel\Concerns\WithColumns;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithFormatData;
@@ -31,9 +33,14 @@ use PhpOffice\PhpSpreadsheet\Cell\IValueBinder;
 use PhpOffice\PhpSpreadsheet\Reader\Exception;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
 use PhpOffice\PhpSpreadsheet\Reader\IReader2;
+use PhpOffice\PhpSpreadsheet\Reader\Ods;
+use PhpOffice\PhpSpreadsheet\Reader\Xls;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\Shared\StringHelper;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
+use ZipArchive;
 
 /** @mixin Spreadsheet */
 class Reader
@@ -54,6 +61,14 @@ class Reader
     protected IReader $reader;
 
     protected ?IValueBinder $previousValueBinder = null;
+
+    /**
+     * Position in the loaded spreadsheet of each sheet in the file, or null when
+     * the sheet isn't loaded. Empty when the positions are the same.
+     *
+     * @var array<int, int|null>
+     */
+    private array $sheetPositions = [];
 
     public function __construct(
         protected TemporaryFileFactory $temporaryFileFactory,
@@ -250,6 +265,13 @@ class Reader
 
         $this->readSpreadsheet();
 
+        // Ods loads a sheet named "0" without listing it, so the positions would be off.
+        if ($this->sheetPositions !== [] && $this->spreadsheet->getSheetCount() !== count(array_filter($this->sheetPositions, is_int(...)))) {
+            $this->sheetPositions = [];
+            $this->reader->setLoadSheetsOnly(null);
+            $this->readSpreadsheet();
+        }
+
         // When no multiple sheets, use the main import object
         // for each loaded sheet in the spreadsheet
         if (!$import instanceof WithMultipleSheets) {
@@ -347,6 +369,10 @@ class Reader
     protected function getSheet(?Import $import, ?Import $sheetImport, string|int $index): ?Sheet
     {
         try {
+            if ($this->sheetPositions !== [] && is_numeric($index)) {
+                $index = $this->sheetPositions[(int) $index] ?? throw SheetNotFoundException::byIndex((int) $index, count($this->sheetPositions));
+            }
+
             return Sheet::make($this->spreadsheet, $index);
         } catch (SheetNotFoundException $e) {
             if ($import instanceof SkipsUnknownSheets) {
@@ -370,6 +396,8 @@ class Reader
      */
     private function buildSheetImports(?Import $import): array
     {
+        $this->sheetPositions = [];
+
         $sheetImports = [];
         if ($import instanceof WithMultipleSheets) {
             $sheetImports = $import->sheets();
@@ -378,12 +406,104 @@ class Reader
             // an option to load only the selected sheets.
             if (count(array_filter(array_keys($sheetImports), is_numeric(...))) === 0) {
                 $this->reader->setLoadSheetsOnly(array_keys($sheetImports));
+            } else {
+                $this->loadSheetsByIndex($sheetImports);
             }
 
             $this->reader->setCreateBlankSheetIfNoneRead(true);
         }
 
         return $sheetImports;
+    }
+
+    /**
+     * Load only the selected sheets when at least one of them is selected by index.
+     *
+     * @param  array<array-key, Import>  $sheetImports
+     */
+    private function loadSheetsByIndex(array $sheetImports): void
+    {
+        if ($this->mayCalculateFormulas($sheetImports)) {
+            return;
+        }
+
+        $sheetNames = $this->getLoadableSheetNames();
+        $selected   = [];
+
+        foreach (array_keys($sheetImports) as $key) {
+            // Names are matched like Spreadsheet::getSheetByName() does.
+            $selected += is_numeric($key)
+                ? array_intersect_key($sheetNames, [(int) $key => true])
+                : array_filter($sheetNames, fn (string $name): bool => StringHelper::strToUpper($name) === StringHelper::strToUpper(trim($key, "'")));
+        }
+
+        if ($selected === [] || count($selected) === count($sheetNames)) {
+            return;
+        }
+
+        ksort($selected);
+
+        $this->sheetPositions = array_replace(
+            array_fill(0, count($sheetNames), null),
+            array_flip(array_keys($selected))
+        );
+
+        $this->reader->setLoadSheetsOnly(array_values($selected));
+    }
+
+    /**
+     * Formulas can refer to sheets that aren't selected. Rows and sheet events
+     * give access to the cells, so those imports can calculate formulas too.
+     *
+     * @param  array<array-key, Import>  $sheetImports
+     */
+    private function mayCalculateFormulas(array $sheetImports): bool
+    {
+        foreach ($sheetImports as $sheetImport) {
+            if ($sheetImport instanceof WithCalculatedFormulas
+                || $sheetImport instanceof HasReferencesToOtherSheets
+                || $sheetImport instanceof WithColumns
+                || $sheetImport instanceof OnEachRow
+                || $sheetImport instanceof WithEvents) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Names of the sheets in the order they are loaded, or an empty array
+     * when the reader can't load specific sheets by index.
+     *
+     * @return array<int, string>
+     */
+    private function getLoadableSheetNames(): array
+    {
+        if (!$this->reader instanceof Xlsx && !$this->reader instanceof Xls && !$this->reader instanceof Ods) {
+            return [];
+        }
+
+        $path       = $this->currentFile->getLocalPath();
+        $sheetNames = $this->reader->listWorksheetNames($path);
+
+        if ($this->reader instanceof Xlsx) {
+            $zip = new ZipArchive;
+
+            if ($zip->open($path) !== true) {
+                return [];
+            }
+
+            $contentTypes = (string) $zip->getFromName('[Content_Types].xml');
+            $zip->close();
+
+            // Chart sheets are listed but not loaded, so the indexes would be off.
+            if (substr_count($contentTypes, '.worksheet+xml') !== count($sheetNames)) {
+                return [];
+            }
+        }
+
+        return $sheetNames;
     }
 
     /**

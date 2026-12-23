@@ -20,6 +20,7 @@ See [UPGRADE-4.x.md](UPGRADE-4.x.md) for the full upgrade guide.
 - Requires PHP 8.3+ and Laravel 12+ (#4361)
 - Upgraded `phpoffice/phpspreadsheet` from `^1.30` to `^5.3` (#4302, #4333)
 - Native parameter and return types across the entire code base; static analysis at PHPStan level 6 (#4371 and others)
+- `WithMultipleSheets` imports that select sheets by index only load those sheets, unless an import may calculate formulas. `BeforeImport` and `AfterImport` listeners only see the loaded sheets.
 
 ### Security
 
