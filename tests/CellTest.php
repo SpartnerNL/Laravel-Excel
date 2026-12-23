@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Maatwebsite\Excel\Tests;
 
 use Maatwebsite\Excel\Cell;
+use Maatwebsite\Excel\Concerns\ToArray;
+use Maatwebsite\Excel\Concerns\WithColumnLimit;
+use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Middleware\ConvertEmptyCellValuesToNull;
 use Maatwebsite\Excel\Middleware\TrimCellValue;
 use Mockery;
@@ -52,6 +55,37 @@ final class CellTest extends TestCase
         $this->assertNull(Cell::make($worksheet->getActiveSheet(), 'A2')->getValue());
 
         config()->set('excel.imports.cells.middleware', []);
+    }
+
+    public function test_applies_middleware_configured_after_an_earlier_import(): void
+    {
+        config()->set('excel.imports.cells.middleware', []);
+
+        $import = new class implements ToArray, WithColumnLimit
+        {
+            /** @var array<int, array<int, mixed>> */
+            public array $rows = [];
+
+            public function array(array $array): void
+            {
+                $this->rows = $array;
+            }
+
+            public function endColumn(): string
+            {
+                return 'A';
+            }
+        };
+
+        Excel::import($import, 'import-middleware.xlsx');
+        $this->assertSame(['       '], $import->rows[1]);
+
+        config()->set('excel.imports.cells.middleware', [
+            TrimCellValue::class,
+        ]);
+
+        Excel::import($import, 'import-middleware.xlsx');
+        $this->assertSame([''], $import->rows[1]);
     }
 
     public function test_trim_passes_non_string_values_through_unchanged(): void

@@ -54,6 +54,12 @@ class Cell
             }
         }
 
-        return app(Pipeline::class)->send($value)->through(config('excel.imports.cells.middleware', []))->thenReturn();
+        $middleware = config('excel.imports.cells.middleware', []);
+
+        if (empty($middleware)) {
+            return $value;
+        }
+
+        return app(Pipeline::class)->send($value)->through($middleware)->thenReturn();
     }
 }
