@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Maatwebsite\Excel\Columns;
 
+use PhpOffice\PhpSpreadsheet\Calculation\Engine\FormattedNumber;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
@@ -33,6 +34,12 @@ class Percentage extends Column
 
     protected function cast(mixed $value): float
     {
-        return $this->wholeNumbers ? (float) $value * 100 : (float) $value;
+        // Percentages are read as text ("10%") from csv files and with WithFormatData.
+        if (is_string($value)) {
+            FormattedNumber::convertToNumberIfPercent($value);
+        }
+
+        // Rounded, because 0.29 * 100 is 28.999999999999996.
+        return $this->wholeNumbers ? round((float) $value * 100, 10) : (float) $value;
     }
 }
