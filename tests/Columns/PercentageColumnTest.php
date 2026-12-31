@@ -13,6 +13,7 @@ use Maatwebsite\Excel\Concerns\ToArray;
 use Maatwebsite\Excel\Concerns\WithColumns;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\StringHelper;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,6 +58,36 @@ final class PercentageColumnTest extends BaseColumnTestCase
         yield 'Number with decimals' => [0.07125, DataType::TYPE_NUMERIC, 7.125];
         yield 'Percentage as text' => ['29%', DataType::TYPE_STRING, 29.0];
         yield 'Empty' => [null, DataType::TYPE_NULL, 0.0];
+    }
+
+    #[DataProvider('decimalCommaImportValues')]
+    public function test_can_read_percentages_with_a_decimal_comma(string $given, float $fraction, float $wholeNumber): void
+    {
+        $decimalSeparator   = StringHelper::getDecimalSeparator();
+        $thousandsSeparator = StringHelper::getThousandsSeparator();
+
+        try {
+            StringHelper::setDecimalSeparator(',');
+            StringHelper::setThousandsSeparator('.');
+
+            $this->givenCellValue($given, DataType::TYPE_STRING);
+
+            $this->assertSame($fraction, $this->readCellValue(Percentage::make('Rate')));
+            $this->assertSame($wholeNumber, $this->readCellValue(Percentage::make('Rate')->fromWholeNumbers()));
+        } finally {
+            StringHelper::setDecimalSeparator($decimalSeparator);
+            StringHelper::setThousandsSeparator($thousandsSeparator);
+        }
+    }
+
+    /**
+     * @return Iterator<string, array{string, float, float}>
+     */
+    public static function decimalCommaImportValues(): Iterator
+    {
+        yield 'Decimals' => ['12,5%', 0.125, 12.5];
+        yield 'Negative' => ['-7,25 %', -0.0725, -7.25];
+        yield 'Thousands' => ['1.250,5%', 12.505, 1250.5];
     }
 
     public function test_can_read_a_formatted_fraction(): void
